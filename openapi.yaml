@@ -1,0 +1,349 @@
+openapi: 3.0.0
+info:
+  title: SkyHop Flight Booking API
+  version: 1.0.0
+  description: Enterprise flight booking platform API - Your Journey Begins Here
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Development server
+  - url: https://api.skyhop.com/api/v1
+    description: Production server
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+
+    Flight:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        flight_no:
+          type: string
+        airline:
+          type: string
+        from_airport:
+          type: string
+        to_airport:
+          type: string
+        depart_at:
+          type: string
+          format: date-time
+        arrive_at:
+          type: string
+          format: date-time
+        aircraft_type:
+          type: string
+        base_fare:
+          type: number
+        seats_total:
+          type: integer
+        seats_available:
+          type: integer
+        status:
+          type: string
+          enum: [ON_TIME, DELAYED, CANCELLED, COMPLETED]
+
+    Booking:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        pnr:
+          type: string
+        user_id:
+          type: string
+          format: uuid
+        passengers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Passenger'
+        flight_id:
+          type: string
+          format: uuid
+        cabin_class:
+          type: string
+          enum: [ECONOMY, PREMIUM_ECONOMY, BUSINESS, FIRST]
+        price:
+          type: number
+        status:
+          type: string
+          enum: [HOLD, CONFIRMED, CANCELLED]
+        created_at:
+          type: string
+          format: date-time
+
+    Passenger:
+      type: object
+      properties:
+        first_name:
+          type: string
+        last_name:
+          type: string
+        date_of_birth:
+          type: string
+          format: date
+        passport_number:
+          type: string
+        nationality:
+          type: string
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: Service is healthy
+
+  /auth/signin:
+    post:
+      summary: Sign in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Successfully signed in
+
+  /auth/signup:
+    post:
+      summary: Sign up
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Successfully signed up
+
+  /flights/search:
+    get:
+      summary: Search flights
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: cabin
+          in: query
+          schema:
+            type: string
+            enum: [ECONOMY, PREMIUM_ECONOMY, BUSINESS, FIRST]
+        - name: pax
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: List of flights
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Flight'
+
+  /flights/{id}:
+    get:
+      summary: Get flight details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Flight details
+
+  /flights/{id}/availability:
+    get:
+      summary: Check flight availability
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Availability information
+
+  /pricing/quote:
+    post:
+      summary: Get pricing quote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                flight_id:
+                  type: string
+                  format: uuid
+                cabin_class:
+                  type: string
+                pax:
+                  type: integer
+                promo_code:
+                  type: string
+      responses:
+        '200':
+          description: Pricing quote
+
+  /bookings:
+    get:
+      summary: Get user bookings
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of bookings
+
+    post:
+      summary: Create booking
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                flight_id:
+                  type: string
+                  format: uuid
+                cabin_class:
+                  type: string
+                passengers:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Passenger'
+      responses:
+        '200':
+          description: Booking created
+
+  /bookings/{id}/confirm:
+    post:
+      summary: Confirm booking
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Booking confirmed
+
+  /bookings/{id}/cancel:
+    post:
+      summary: Cancel booking
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Booking cancelled
+
+  /admin/flights:
+    get:
+      summary: List all flights (Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of flights
+
+    post:
+      summary: Create flight (Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Flight created
+
+  /admin/audit:
+    get:
+      summary: Get audit logs (Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Audit logs
+
+  /ops/flights/today:
+    get:
+      summary: Get today's flights (Ops)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Today's flights

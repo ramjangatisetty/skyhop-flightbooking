@@ -1,0 +1,251 @@
+service: skyhop-api
+
+frameworkVersion: '3'
+
+provider:
+  name: aws
+  runtime: nodejs18.x
+  region: ${opt:region, 'us-east-1'}
+  stage: ${opt:stage, 'dev'}
+  memorySize: 512
+  timeout: 30
+  environment:
+    NODE_ENV: production
+    DB_PROVIDER: ${env:DB_PROVIDER, 'postgres'}
+    SUPABASE_URL: ${env:SUPABASE_URL}
+    SUPABASE_ANON_KEY: ${env:SUPABASE_ANON_KEY}
+    JWT_SECRET: ${env:JWT_SECRET}
+  apiGateway:
+    shouldStartNameWithService: true
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:Query
+            - dynamodb:Scan
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+          Resource:
+            - arn:aws:dynamodb:${self:provider.region}:*:table/${self:service}-${self:provider.stage}-*
+
+functions:
+  healthCheck:
+    handler: app/api/v1/health/route.GET
+    events:
+      - httpApi:
+          path: /api/v1/health
+          method: GET
+
+  flightSearch:
+    handler: app/api/v1/flights/search/route.GET
+    events:
+      - httpApi:
+          path: /api/v1/flights/search
+          method: GET
+    environment:
+      CACHE_TTL: 30
+
+  getFlightById:
+    handler: app/api/v1/flights/{id}/route.GET
+    events:
+      - httpApi:
+          path: /api/v1/flights/{id}
+          method: GET
+
+  getFlightAvailability:
+    handler: app/api/v1/flights/{id}/availability/route.GET
+    events:
+      - httpApi:
+          path: /api/v1/flights/{id}/availability
+          method: GET
+
+  pricingQuote:
+    handler: app/api/v1/pricing/quote/route.POST
+    events:
+      - httpApi:
+          path: /api/v1/pricing/quote
+          method: POST
+
+  createBooking:
+    handler: app/api/v1/bookings/route.POST
+    events:
+      - httpApi:
+          path: /api/v1/bookings
+          method: POST
+          authorizer:
+            type: jwt
+            identitySource: $request.header.Authorization
+
+  getBookings:
+    handler: app/api/v1/bookings/route.GET
+    events:
+      - httpApi:
+          path: /api/v1/bookings
+          method: GET
+          authorizer:
+            type: jwt
+            identitySource: $request.header.Authorization
+
+  confirmBooking:
+    handler: app/api/v1/bookings/{id}/confirm/route.POST
+    events:
+      - httpApi:
+          path: /api/v1/bookings/{id}/confirm
+          method: POST
+          authorizer:
+            type: jwt
+            identitySource: $request.header.Authorization
+
+  cancelBooking:
+    handler: app/api/v1/bookings/{id}/cancel/route.POST
+    events:
+      - httpApi:
+          path: /api/v1/bookings/{id}/cancel
+          method: POST
+          authorizer:
+            type: jwt
+            identitySource: $request.header.Authorization
+
+  signIn:
+    handler: app/api/v1/auth/signin/route.POST
+    events:
+      - httpApi:
+          path: /api/v1/auth/signin
+          method: POST
+
+  signUp:
+    handler: app/api/v1/auth/signup/route.POST
+    events:
+      - httpApi:
+          path: /api/v1/auth/signup
+          method: POST
+
+  adminCreateFlight:
+    handler: app/api/v1/admin/flights/route.POST
+    events:
+      - httpApi:
+          path: /api/v1/admin/flights
+          method: POST
+          authorizer:
+            type: jwt
+            identitySource: $request.header.Authorization
+
+  adminUpdateFlight:
+    handler: app/api/v1/admin/flights/{id}/route.PUT
+    events:
+      - httpApi:
+          path: /api/v1/admin/flights/{id}
+          method: PUT
+          authorizer:
+            type: jwt
+            identitySource: $request.header.Authorization
+
+  adminDeleteFlight:
+    handler: app/api/v1/admin/flights/{id}/route.DELETE
+    events:
+      - httpApi:
+          path: /api/v1/admin/flights/{id}
+          method: DELETE
+          authorizer:
+            type: jwt
+            identitySource: $request.header.Authorization
+
+  getAuditLogs:
+    handler: app/api/v1/admin/audit/route.GET
+    events:
+      - httpApi:
+          path: /api/v1/admin/audit
+          method: GET
+          authorizer:
+            type: jwt
+            identitySource: $request.header.Authorization
+
+  getTodaysFlights:
+    handler: app/api/v1/ops/flights/today/route.GET
+    events:
+      - httpApi:
+          path: /api/v1/ops/flights/today
+          method: GET
+          authorizer:
+            type: jwt
+            identitySource: $request.header.Authorization
+
+  updateFlightStatus:
+    handler: app/api/v1/ops/flights/{id}/status/route.PUT
+    events:
+      - httpApi:
+          path: /api/v1/ops/flights/{id}/status
+          method: PUT
+          authorizer:
+            type: jwt
+            identitySource: $request.header.Authorization
+
+resources:
+  Resources:
+    FlightsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:service}-${self:provider.stage}-flights
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+          - AttributeName: depart_at
+            AttributeType: S
+          - AttributeName: from_airport
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: RouteIndex
+            KeySchema:
+              - AttributeName: from_airport
+                KeyType: HASH
+              - AttributeName: depart_at
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
+    BookingsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:service}-${self:provider.stage}-bookings
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+          - AttributeName: user_id
+            AttributeType: S
+          - AttributeName: pnr
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: UserIndex
+            KeySchema:
+              - AttributeName: user_id
+                KeyType: HASH
+            Projection:
+              ProjectionType: ALL
+          - IndexName: PNRIndex
+            KeySchema:
+              - AttributeName: pnr
+                KeyType: HASH
+            Projection:
+              ProjectionType: ALL
+
+plugins:
+  - serverless-offline
+  - serverless-webpack
+
+custom:
+  webpack:
+    webpackConfig: 'webpack.config.js'
+    includeModules: true
+  serverless-offline:
+    httpPort: 3001
